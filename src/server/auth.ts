@@ -135,29 +135,33 @@ export async function resolveOidcUser(
   providerAccountId: string,
   profile: { email?: string | null; name?: string | null; email_verified?: boolean | null; preferred_username?: string | null },
 ): Promise<string | null> {
+  // Every refusal is logged with its reason: the person only sees "isn't allowed to sign in here".
+  const deny = (reason: string, extra: Record<string, unknown> = {}) => {
+    logger.warn({ provider: providerCfg.id, reason, ...extra }, `OIDC sign-in rejected: ${reason}`);
+    return null;
+  };
   const identity = await db.userIdentity.findUnique({
     where: { provider_providerAccountId: { provider: providerCfg.id, providerAccountId } },
     include: { user: true },
   });
-  if (identity) return identity.user.isActive ? identity.userId : null;
+  if (identity) return identity.user.isActive ? identity.userId : deny("account deactivated", { email: identity.user.email });
 
   const rawEmail = profile.email ?? profile.preferred_username ?? null;
-  if (!rawEmail || !rawEmail.includes("@")) return null;
-  if (profile.email_verified === false) return null;
+  if (!rawEmail || !rawEmail.includes("@")) return deny("no email address in the sign-in");
+  if (profile.email_verified === false) return deny("email not verified by the provider", { email: rawEmail });
   const email = normalizeEmail(rawEmail);
   const domain = email.split("@")[1]!;
   if (providerCfg.allowedDomains.length && !providerCfg.allowedDomains.map((d) => d.toLowerCase()).includes(domain)) {
-    logger.warn({ provider: providerCfg.id, domain }, "OIDC sign-in rejected: domain not allowed");
-    return null;
+    return deny("domain not allowed", { email, domain, allowedDomains: providerCfg.allowedDomains });
   }
 
   let user = await db.user.findUnique({ where: { email } });
   if (!user) {
-    if (!providerCfg.autoProvision) return null;
+    if (!providerCfg.autoProvision) return deny("no account and autoProvision is off", { email });
     user = await provisionUser({ email, name: profile.name ?? email, roleKeys: [providerCfg.defaultRole] });
     await audit(systemActor("auth"), { action: "user.provisioned", entityType: "user", entityId: user.id, changes: { provider: providerCfg.id } });
   }
-  if (!user.isActive) return null;
+  if (!user.isActive) return deny("account deactivated", { email });
   await db.userIdentity.create({ data: { userId: user.id, provider: providerCfg.id, providerAccountId } });
   return user.id;
 }

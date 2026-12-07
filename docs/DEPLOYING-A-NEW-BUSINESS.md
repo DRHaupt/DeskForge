@@ -538,6 +538,7 @@ because only one process can listen on ports 80 and 443.
 | App container restarts | `docker compose logs app`: config errors print the exact YAML path. |
 | "Invalid environment variables" | Missing `AUTH_SECRET` (32+ chars) or `POSTGRES_PASSWORD`. |
 | Sign-in loops back to the login page | `APP_BASE_URL` doesn't match the URL in the browser, or the proxy isn't forwarding `X-Forwarded-Proto`. |
+| SSO: "Your account isn't allowed to sign in here" | `docker compose logs app \| grep "sign-in rejected"` gives the reason: *domain not allowed* (add the domain to the provider's `allowedDomains`), *account deactivated* (reactivate in Admin → Users, or reassign the person in Entra if provisioning deactivated them), *no account and autoProvision is off* (create the user or turn on `autoProvision`), or *no email address in the sign-in*. |
 | SSO "redirect URI mismatch" | The URI registered with the provider must be exactly `https://<host>/api/auth/callback/<id>`. |
 | Emails not sent | **Admin → Email log** shows each attempt and its error; check that the worker is running (`docker compose ps`). |
 | Replies create new tickets | The provider must keep the `In-Reply-To`/`References` headers, or keep `[INC0000123]` in the subject. |
