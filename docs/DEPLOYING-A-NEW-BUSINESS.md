@@ -379,7 +379,9 @@ where `<id>` is the provider's `id` in `auth.oidc`.
 ### How SSO users are matched
 
 The first sign-in links the identity to an existing user with the same
-(verified) email. Otherwise, with `autoProvision: true`, it creates a user with
+(verified) email. For Microsoft Entra, that's the person's sign-in name (UPN),
+not the *Email* field on their Entra profile: an admin can set that field to
+any address, and Microsoft doesn't verify it. Otherwise, with `autoProvision: true`, it creates a user with
 `defaultRole`. Promote agents in **Admin → Users**. Roles are never taken from
 the identity provider. You can set `auth.local.enabled: false` to allow SSO only, but keep
 one admin who can still sign in (for example through SSO).

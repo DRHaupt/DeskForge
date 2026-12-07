@@ -146,13 +146,18 @@ export async function resolveOidcUser(
   });
   if (identity) return identity.user.isActive ? identity.userId : deny("account deactivated", { email: identity.user.email });
 
-  const rawEmail = profile.email ?? profile.preferred_username ?? null;
+  // Entra's `email` claim is the user's Email (mail) property, which an admin can
+  // set to any address (even a personal one) and Microsoft doesn't verify. The
+  // sign-in name (preferred_username, the UPN) must use one of the tenant's
+  // verified domains, so match on that and fall back to `email` only without it.
+  const upn = profile.preferred_username?.includes("@") ? profile.preferred_username : null;
+  const rawEmail = providerCfg.type === "microsoft-entra-id" ? (upn ?? profile.email ?? null) : (profile.email ?? upn ?? null);
   if (!rawEmail || !rawEmail.includes("@")) return deny("no email address in the sign-in");
   if (profile.email_verified === false) return deny("email not verified by the provider", { email: rawEmail });
   const email = normalizeEmail(rawEmail);
   const domain = email.split("@")[1]!;
   if (providerCfg.allowedDomains.length && !providerCfg.allowedDomains.map((d) => d.toLowerCase()).includes(domain)) {
-    return deny("domain not allowed", { email, domain, allowedDomains: providerCfg.allowedDomains });
+    return deny("domain not allowed", { email, domain, allowedDomains: providerCfg.allowedDomains, emailClaim: profile.email, signInName: profile.preferred_username });
   }
 
   let user = await db.user.findUnique({ where: { email } });
